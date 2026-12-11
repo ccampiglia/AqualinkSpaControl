@@ -40,6 +40,8 @@
     #events .ev-raw { margin-left: 6px; font-size: 0.8rem; color: var(--teal); background: none; border: none; padding: 0; text-decoration: underline; cursor: pointer; font-family: inherit; font-weight: 400; }
     #events pre { margin: 6px 0 0; padding: 8px; background: var(--cream); border-radius: 8px; font-size: 0.78rem; white-space: pre-wrap; word-break: break-word; color: var(--text); }
     #events td.when { white-space: nowrap; }
+    #type-filter { width: 100%; max-width: 280px; text-overflow: ellipsis; }
+    .activity-head > div { min-width: 0; }
     @media (max-width: 640px) {
       #events-table thead { display: none; }
       #events tr { display: block; }
@@ -93,11 +95,17 @@
     <div class="row" style="flex-wrap:wrap;align-items:stretch">
       <div class="card" style="min-width:300px">
         <h2>Equipment</h2>
+        <div class="tiles" id="temp-tiles">
+          <div class="tile"><div class="label">Spa</div><div class="value" id="t-spa">—</div></div>
+          <div class="tile"><div class="label">Pool</div><div class="value" id="t-pool">—</div></div>
+          <div class="tile"><div class="label">Air</div><div class="value" id="t-air">—</div></div>
+        </div>
+        <p class="muted" style="margin:-6px 0 8px">Water temperatures update while the pumps are running.</p>
         <div id="status" class="muted">Loading…</div>
         <div id="controls" class="hidden">
           <div class="group-title">Spa</div>
           <div class="ctl"><div><strong>Spa</strong> <span id="c-spa-pill" class="pill">—</span></div>
-            <div class="btns"><button class="small" id="c-spa-on">Spa on</button><button class="small secondary" id="c-spa-off">Spa off</button></div></div>
+            <div class="btns"><button class="small" id="c-spa">—</button></div></div>
           <div class="ctl"><div><strong>Spa heater</strong> <span id="c-spa_heater-pill" class="pill">—</span></div>
             <div class="btns"><button class="small" id="c-spa_heater">—</button></div></div>
           <div class="ctl"><div><strong>Blower</strong> <span id="c-blower-pill" class="pill">—</span></div>
@@ -144,10 +152,10 @@
     </div>
 
     <div class="card">
-      <div class="row" style="align-items:center">
-        <h2 style="margin:0">Activity</h2>
+      <div class="row activity-head" style="align-items:center">
+        <h2 style="margin:0;flex:0 0 auto">Activity</h2>
         <div style="text-align:right">
-          <select id="type-filter"><option value="">All events</option></select>
+          <select id="type-filter" aria-label="Filter events"><option value="">All events</option></select>
         </div>
       </div>
       <div style="overflow-x:auto">
@@ -232,8 +240,8 @@ async function loadOverview() {
   if (o.status) {
     const st = o.status;
     s.style.color = "var(--text)";
+    for (const k of ["spa", "pool", "air"]) $("t-" + k).textContent = st.temps[k] === null || st.temps[k] === undefined ? "—" : st.temps[k] + "°";
     s.append(
-      line("Temps", `spa ${deg(st.temps.spa)} · pool ${deg(st.temps.pool)} · air ${deg(st.temps.air)}`),
       line("Freeze protection", onOff(st.freeze_protection)),
       line("Guest limits", `spa ${st.limits.spa.min}–${st.limits.spa.max} · pool ${st.limits.pool.min}–${st.limits.pool.max}`),
     );
@@ -423,8 +431,7 @@ function renderControls() {
   if (!status) return;
   const st = status, cd = cooldownLeft(), spaOn = !!st.spa_pump;
   pill("c-spa-pill", spaOn ? (st.heater_state.spa === "heating" ? "On · Heating" : "On") : "Off", spaOn);
-  $("c-spa-on").disabled = busy || cd > 0 || spaOn;
-  $("c-spa-off").disabled = busy || cd > 0 || !spaOn;
+  toggleBtn("c-spa", spaOn, busy || cd > 0 || st.spa_pump === null);
   for (const kind of ["spa", "pool"]) {
     const hs = st.heater_state[kind];
     pill(`c-${kind}_heater-pill`, heaterText(hs), hs === "on" || hs === "heating");
@@ -463,8 +470,9 @@ async function control(path, body, okText) {
   }
 }
 
-$("c-spa-on").addEventListener("click", () => control("spa", { on: true }, "Spa turning on — valves switch first, blower follows in about 30s."));
-$("c-spa-off").addEventListener("click", () => control("spa", { on: false }, "Spa turning off; pool heater back on."));
+$("c-spa").addEventListener("click", () => status.spa_pump
+  ? control("spa", { on: false }, "Spa turning off; pool heater back on.")
+  : control("spa", { on: true }, "Spa turning on — valves switch first, blower follows in about 30s."));
 for (const kind of ["spa", "pool"]) {
   $(`c-${kind}_heater`).addEventListener("click", () => {
     const on = status.heater_state[kind] === "off";
