@@ -95,6 +95,12 @@
     <div class="row" style="flex-wrap:wrap;align-items:stretch">
       <div class="card" style="min-width:300px">
         <h2>Equipment</h2>
+        <div class="tiles" id="temp-tiles">
+          <div class="tile"><div class="label">Spa</div><div class="value" id="t-spa">—</div></div>
+          <div class="tile"><div class="label">Pool</div><div class="value" id="t-pool">—</div></div>
+          <div class="tile"><div class="label">Air</div><div class="value" id="t-air">—</div></div>
+        </div>
+        <p class="muted" style="margin:-6px 0 8px">Water temperatures update while the pumps are running.</p>
         <div id="status" class="muted">Loading…</div>
         <div id="controls" class="hidden">
           <div class="group-title">Spa</div>
@@ -234,8 +240,8 @@ async function loadOverview() {
   if (o.status) {
     const st = o.status;
     s.style.color = "var(--text)";
+    for (const k of ["spa", "pool", "air"]) $("t-" + k).textContent = st.temps[k] === null || st.temps[k] === undefined ? "—" : st.temps[k] + "°";
     s.append(
-      line("Temps", `spa ${deg(st.temps.spa)} · pool ${deg(st.temps.pool)} · air ${deg(st.temps.air)}`),
       line("Freeze protection", onOff(st.freeze_protection)),
       line("Guest limits", `spa ${st.limits.spa.min}–${st.limits.spa.max} · pool ${st.limits.pool.min}–${st.limits.pool.max}`),
     );
