@@ -1,0 +1,16 @@
+{
+  "id": "/admin",
+  "name": "Sunshine Villa Spa Admin",
+  "short_name": "Spa Admin",
+  "description": "Owner controls for the Sunshine Villa pool and spa.",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "background_color": "#f7efe0",
+  "theme_color": "#0c423c",
+  "icons": [
+    { "src": "/static/brand/admin-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/brand/admin-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/brand/admin-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

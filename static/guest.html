@@ -7,7 +7,12 @@
   <meta name="theme-color" content="#0c423c">
   <title>Spa Control · Sunshine Villa</title>
   <link rel="icon" type="image/png" href="/static/brand/favicon.png">
-  <link rel="apple-touch-icon" href="/static/brand/logo.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/static/pwa/guest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Spa Control">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;700&family=Rosario:wght@400;700&family=Rouge+Script&display=swap" rel="stylesheet">
@@ -29,6 +34,7 @@
       <button type="submit" class="full" id="login-btn">Unlock</button>
     </form>
     <div id="login-msg" class="msg error hidden"></div>
+    <p class="center" style="margin:16px 0 0"><button type="button" class="small secondary install-btn hidden">📲 Add Spa Control to your phone</button></p>
   </section>
 
   <!-- Dashboard -->
@@ -101,6 +107,7 @@
       <a id="book-link" class="btn" href="https://sunshinevilladeerfield.com/" target="_blank" rel="noopener">Visit sunshinevilladeerfield.com</a>
     </div>
 
+    <p class="center"><button type="button" class="small secondary install-btn hidden">📲 Add Spa Control to your phone</button></p>
     <p class="center"><button id="logout" class="ghost">Log out</button></p>
   </section>
 
@@ -113,7 +120,9 @@
   </section>
 </div>
 
+<script src="/static/pwa/install.js"></script>
 <script>
+SpaInstall.init({ scope: "/guest", appName: "Spa Control" });
 const $ = (id) => document.getElementById(id);
 let status = null;
 let pending = {};          // set points the guest has changed but not saved yet
