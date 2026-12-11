@@ -47,7 +47,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.136.0" },
-    { name = "iaqualink", specifier = ">=0.6.0" },
+    { name = "iaqualink", specifier = "==0.6.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "tzdata", specifier = ">=2026.6" },
     { name = "uvicorn", specifier = ">=0.44.0" },
