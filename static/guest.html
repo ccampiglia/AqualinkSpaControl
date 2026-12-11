@@ -22,9 +22,9 @@
   <!-- Login -->
   <section id="login" class="card hidden">
     <h1 class="center">Spa Control</h1>
-    <p class="muted center">Enter your 4-digit door code to control the spa during your stay.</p>
+    <p class="muted center">Enter your door code (4–6 digits) to control the spa during your stay.</p>
     <form id="login-form" autocomplete="off">
-      <input id="pin" class="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required aria-label="Door code">
+      <input id="pin" class="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required aria-label="Door code">
       <p></p>
       <button type="submit" class="full" id="login-btn">Unlock</button>
     </form>
@@ -264,7 +264,7 @@ $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pin = $("pin").value.trim();
   $("login-msg").classList.add("hidden");
-  if (!/^\d{4}$/.test(pin)) { message($("login-msg"), "Please enter your 4-digit door code.", "error"); return; }
+  if (!/^\d{4,6}$/.test(pin)) { message($("login-msg"), "Please enter your door code (4 to 6 digits).", "error"); return; }
   $("login-btn").disabled = true;
   try {
     await api("login", { pin });

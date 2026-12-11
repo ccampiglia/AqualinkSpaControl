@@ -15,6 +15,8 @@ from config import (
     EMAIL, PASSWORD, AQUALINK_SPACONTROL_API_KEY, LODGIFY_API_KEY, validate_env, send_pushover_alert,
 )
 import admin
+import auth
+import config
 import events
 import guard
 import settings
@@ -33,7 +35,7 @@ async def get_api_key(api_key: str = Security(api_key_header)):
     raise HTTPException(status_code=HTTP_401_UNAUTHORIZED, detail="Invalid API Key")
 
 def _ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    return auth.client_ip(request)
 
 # Equipment tracked by the watchdog: status-line label -> Aqualink device key
 WATCHED_EQUIPMENT = {
@@ -194,7 +196,27 @@ async def lifespan(app: FastAPI):
     task.cancel()
 
 # Initialize FastAPI app with lifespan context for startup/shutdown management
-app = FastAPI(lifespan=lifespan)
+docs = {} if config.ENABLE_API_DOCS else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(lifespan=lifespan, **docs)
+
+SECURITY_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    "Strict-Transport-Security": "max-age=31536000",
+}
+
+
+# Adds browser security headers to every response, and keeps guest/admin API data out of caches
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if request.url.path.startswith(("/admin/api", "/guest/api")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 app.include_router(guest.router)
 app.include_router(admin.router)

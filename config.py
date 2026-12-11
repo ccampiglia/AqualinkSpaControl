@@ -33,6 +33,8 @@ POOL_TEMP_MAX = int(os.getenv("POOL_TEMP_MAX", "90"))
 PROPERTY_TIMEZONE = ZoneInfo(os.getenv("PROPERTY_TIMEZONE", "America/New_York"))
 EVENT_DB_PATH = os.getenv("EVENT_DB_PATH", "./data/events.db")
 BOOKING_SITE_URL = os.getenv("BOOKING_SITE_URL", "https://sunshinevilladeerfield.com/")
+# Set ENABLE_API_DOCS=true to serve FastAPI's /docs, /redoc and /openapi.json (off by default in production)
+ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "false").lower() == "true"
 # Set COOKIE_SECURE=false only for local http testing
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() != "false"
 
