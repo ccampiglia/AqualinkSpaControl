@@ -12,6 +12,9 @@ router = APIRouter(prefix="/guest")
 PAGE = Path(__file__).parent / "static" / "guest.html"
 
 
+DOOR_CODE_MIN, DOOR_CODE_MAX = 4, 6
+
+
 class LoginBody(BaseModel):
     pin: str = Field(min_length=1, max_length=10)
 
@@ -65,7 +68,7 @@ async def login(body: LoginBody, request: Request, response: Response):
 
     pin = body.pin.strip()
     booking = None
-    if len(pin) == 4 and pin.isdigit():
+    if DOOR_CODE_MIN <= len(pin) <= DOOR_CODE_MAX and pin.isdigit():
         try:
             booking = await find_current_booking(config.LODGIFY_API_KEY, pin)
             if booking is None:  # code may have been assigned in the last minute — bypass the cache once

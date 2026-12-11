@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import time
 from collections import deque
@@ -50,7 +51,28 @@ def set_cookie(response, name: str, token: str, max_age: int, path: str) -> None
     )
 
 
+def _is_public(ip: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return addr.is_global
+
+
+# The visitor's real IP. Railway's edge proxy appends the address it received the connection from to
+# X-Forwarded-For, so the right-most public entry is the one a visitor can't fake; anything to its left
+# was supplied by the client. (uvicorn's --forwarded-allow-ips='*' uses the left-most entry, which can be
+# spoofed to dodge the per-IP login lockout, so it isn't used here.)
 def client_ip(request: Request) -> str:
+    entries = [e.strip() for e in ",".join(request.headers.getlist("x-forwarded-for")).split(",") if e.strip()]
+    for entry in reversed(entries):
+        host = entry
+        if host.startswith("[") and "]" in host:          # [IPv6]:port
+            host = host[1:host.index("]")]
+        elif host.count(":") == 1:                       # IPv4:port
+            host = host.split(":")[0]
+        if _is_public(host):
+            return host
     return request.client.host if request.client else "unknown"
 
 

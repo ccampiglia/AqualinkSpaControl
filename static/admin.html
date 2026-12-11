@@ -33,6 +33,26 @@
     .setting .muted { font-size: 0.8rem; }
     .setting.changed input { border-color: var(--gold); }
     .banner { background: #fbe4df; color: var(--danger); border-radius: 12px; padding: 10px 14px; margin: 8px 0; }
+    #events tr.ev-main td { border-bottom: none; padding-bottom: 2px; }
+    #events tr.ev-main.solo td { border-bottom: 1px solid var(--gold-light); padding-bottom: 8px; }
+    #events tr.ev-detail td { padding-top: 0; color: var(--muted); font-size: 0.88rem; }
+    #events .ev-title { font-weight: 700; }
+    #events .ev-raw { margin-left: 6px; font-size: 0.8rem; color: var(--teal); background: none; border: none; padding: 0; text-decoration: underline; cursor: pointer; font-family: inherit; font-weight: 400; }
+    #events pre { margin: 6px 0 0; padding: 8px; background: var(--cream); border-radius: 8px; font-size: 0.78rem; white-space: pre-wrap; word-break: break-word; color: var(--text); }
+    #events td.when { white-space: nowrap; }
+    @media (max-width: 640px) {
+      #events-table thead { display: none; }
+      #events tr { display: block; }
+      #events tr.ev-main { display: flex; flex-wrap: wrap; gap: 0 10px; padding-top: 10px; }
+      #events tr.ev-main td { border: none; padding: 0; font-size: 0.8rem; color: var(--muted); }
+      #events tr.ev-main td.ev-title { order: -1; flex-basis: 100%; font-size: 0.98rem; color: var(--text); }
+      #events tr.ev-main td.ev-title.type-fail { color: var(--danger); }
+      #events tr.ev-main td:empty { display: none; }
+      #events tr.ev-main.solo { border-bottom: 1px solid var(--gold-light); padding-bottom: 10px; }
+      #events tr.ev-main.solo td { border-bottom: none; padding-bottom: 0; }
+      #events tr.ev-detail { border-bottom: 1px solid var(--gold-light); padding-bottom: 10px; }
+      #events tr.ev-detail td { display: block; border: none; padding: 4px 0 0; }
+    }
     @media (max-width: 560px) { .setting { grid-template-columns: 1fr 90px; } .setting .reset { grid-column: 1 / -1; justify-self: end; } }
   </style>
 </head>
@@ -131,8 +151,8 @@
         </div>
       </div>
       <div style="overflow-x:auto">
-        <table>
-          <thead><tr><th>Time</th><th>Event</th><th>Who</th><th>IP</th><th>Detail</th></tr></thead>
+        <table id="events-table">
+          <thead><tr><th>Time</th><th>Event</th><th>Who</th><th>IP</th></tr></thead>
           <tbody id="events"></tbody>
         </table>
       </div>
@@ -239,6 +259,103 @@ async function loadOverview() {
   for (const lk of adminLocks) l.append(el("div", `Admin login · ${lk.ip} · ${Math.ceil(lk.seconds / 60)} min left`));
 }
 
+// ---------- Activity log: plain-English titles and descriptions ----------
+const ACTION_TEXT = {
+  spa_on: "Turned the spa on", spa_off: "Turned the spa off", spa_mode: "Pressed the Spa Mode OneTouch",
+  blower_on: "Turned the blower on", blower_off: "Turned the blower off",
+  spa_heater_on: "Turned the spa heater on", spa_heater_off: "Turned the spa heater off",
+  pool_heater_on: "Turned the pool heater on", pool_heater_off: "Turned the pool heater off",
+  pool_pump_on: "Turned the pool pump on", pool_pump_off: "Turned the pool pump off",
+  all_off: "Turned everything off", set_temp: "Changed a set point",
+};
+const SOURCE = { admin: "Admin", guest: "Guest", api: "Owner API" };
+const DEVICE = { spa_heater: "spa heater", pool_heater: "pool heater", aux_1: "blower", spa_pump: "spa pump", pool_pump: "pool pump" };
+const TITLES = {
+  admin_login: "Admin logged in", admin_login_fail: "Wrong admin password",
+  guest_login: "Guest logged in", guest_login_fail: "Guest login failed",
+  guest_lockout: "Guest IP locked out", admin_lockout: "Admin IP locked out",
+  guest_global_lockout: "Guest login disabled for everyone", admin_global_lockout: "Admin login disabled for everyone",
+  lockout_cleared: "Lockout cleared",
+  equipment_change: "Equipment changed",
+  watchdog_overheat: "OVERHEAT — emergency all-off", watchdog_underheat: "Pool below low-temperature alert",
+  watchdog_pool_heater_on: "Watchdog turned the pool heater on",
+  controller_offline: "Controller offline", controller_online: "Controller back online",
+  guard_pump_on: "Pump guard turned the pool pump on", guard_heater_on: "Pump guard turned the pool heater on",
+  guard_gave_up: "Pump guard gave up", guard_paused: "Pump guard paused", guard_resumed: "Pump guard resumed",
+  guard_lockout_cleared: "Overheat lockout cleared", guard_config_changed: "Pump guard schedule saved",
+  settings_changed: "Settings changed",
+  blower_auto_on: "Blower started automatically", blower_auto_failed: "Blower didn't start",
+};
+
+function parseDetail(raw) {
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (_) { return raw; }
+}
+function onOffWord(v) { return v === true ? "on" : v === false ? "off" : "unknown"; }
+function cap(t) { return t ? t[0].toUpperCase() + t.slice(1) : t; }
+function devices(list) { return (list || []).map((k) => DEVICE[k] || k.replace(/_/g, " ")).join(", ") || "nothing (all already off)"; }
+function minutes(m) { return m >= 60 && m % 60 === 0 ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} minutes`; }
+function settingLabel(key) { const st = settingsList.find((x) => x.key === key); return st ? st.label : key; }
+function windowText(w) {
+  const d = w.days.length === 7 ? "Every day" : w.days.map((i) => dayNames[i]).join(", ");
+  return `${d} ${w.start}–${w.end}`;
+}
+
+// Returns [title, description] for an event; description may be "" when the title says it all
+function describe(ev, d) {
+  const t = ev.type;
+  const m = t.match(/^(admin|guest|api)_(.+?)(_error)?$/);
+  if (m && ACTION_TEXT[m[2]]) {
+    const [, src, action, err] = m;
+    let title = `${SOURCE[src]}: ${ACTION_TEXT[action].toLowerCase()}`;
+    let desc = "";
+    if (action === "set_temp" && d && d.kind) title = `${SOURCE[src]}: set ${d.kind} temperature to ${d.value}°F`;
+    if (action === "all_off" && d && d.turned_off) desc = `Turned off: ${devices(d.turned_off)}.`;
+    if (err) { title = `${SOURCE[src]}: couldn't ${ACTION_TEXT[action].toLowerCase().replace(/^turned/, "turn").replace(/^pressed/, "press").replace(/^changed/, "change")}`; desc = `The controller didn't respond (${d && d.error || "error"}).`; }
+    return [title, desc];
+  }
+  const title = TITLES[t] || cap(t.replace(/_/g, " "));
+  if (!d || typeof d !== "object") return [title, typeof d === "string" ? d : ""];
+  switch (t) {
+    case "guest_login_fail":
+      return [title, d.reason === "outside_stay" ? "The code matched a booking, but its stay isn't active right now." : "The code entered didn't match any current booking."];
+    case "guest_lockout": case "admin_lockout":
+      return [title, `Too many wrong attempts — this IP is blocked for ${minutes(d.minutes)}.`];
+    case "guest_global_lockout": case "admin_global_lockout":
+      return [title, `Too many failed attempts across all visitors — login is off for ${minutes(d.minutes)}. Clear it under Active lockouts if a real guest is stuck.`];
+    case "lockout_cleared":
+      return [title, `Cleared the lockout for ${d.ip}.`];
+    case "equipment_change":
+      return [title, Object.entries(d).map(([k, v]) => `${cap(k)} turned ${onOffWord(v.to)}`).join(" · ") + "."];
+    case "watchdog_overheat": {
+      const temps = ["spa", "pool"].filter((k) => d[k] !== undefined).map((k) => `${k} ${d[k]}°F`).join(", ");
+      const result = d.error ? `Shutoff FAILED: ${d.error}` : d.turned_off ? `Turned off: ${devices(d.turned_off)}.` : "";
+      return [title, `${cap(temps) || "Temperature"} reached the ${d.threshold}°F limit. ${result} Pump guard is locked out until cleared.`];
+    }
+    case "watchdog_underheat":
+      if (d.pool_temp === undefined) return [title, `A temperature was at or below ${d.threshold}°F.`];
+      return [title, `Pool is ${d.pool_temp}°F (alert at ${d.threshold}°F). ` + (d.action === "pool_heater_on" ? "The pool heater was off, so it was turned on." : "The pool heater was already on.")];
+    case "watchdog_pool_heater_on":
+      return [title, `Pool was ${d.pool_temp}°F and the heater was off.`];
+    case "guard_pump_on":
+      return [title, `The pool pump was off during a run window. Restart #${d.restart} this window (window ends ${d.window_end}).`];
+    case "guard_gave_up":
+      return [title, `The pool pump kept turning off — restarted it ${d.restarts} times this window. It won't try again until the next window.`];
+    case "guard_paused":
+      if (d.hours) return [title, `Paused for ${d.hours} hour${d.hours === 1 ? "" : "s"}.`];
+      return [title, `Paused until the end of the run window because the ${d.reason === "all off" ? "All off button was used" : "pool pump was turned off"}.`];
+    case "guard_config_changed":
+      return [title, `Guard ${d.enabled ? "on" : "off"}; ` + (d.windows.length ? d.windows.map(windowText).join("; ") : "no run windows") + `; keep pool heater on: ${d.keep_heater_on ? "yes" : "no"}.`];
+    case "settings_changed":
+      return [title, Object.entries(d).map(([k, v]) => `${settingLabel(k)}: ${v.from} → ${v.to}`).join(" · ") + "."];
+    case "blower_auto_on":
+      return [title, `Started ${d.seconds_after_spa_on}s after the spa was turned on.`];
+    case "blower_auto_failed":
+      return [title, `${cap(d.reason)}. Tried ${d.attempts} time${d.attempts === 1 ? "" : "s"}.`];
+  }
+  return [title, Object.entries(d).map(([k, v]) => `${k.replace(/_/g, " ")}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ")];
+}
+
 async function loadEvents() {
   const type = $("type-filter").value;
   const data = await api("events?limit=300" + (type ? "&type=" + encodeURIComponent(type) : ""));
@@ -246,19 +363,33 @@ async function loadEvents() {
   const current = sel.value;
   sel.replaceChildren(el("option", "All events"));
   sel.firstChild.value = "";
-  for (const t of data.types) { const opt = el("option", t); opt.value = t; sel.append(opt); }
+  for (const t of data.types) { const opt = el("option", TITLES[t] ? `${TITLES[t]} (${t})` : t); opt.value = t; sel.append(opt); }
   sel.value = current;
 
   const tbody = $("events");
   tbody.replaceChildren();
   if (!data.events.length) {
-    const tr = el("tr"); const td = el("td", "No events yet.", "muted"); td.colSpan = 5; tr.append(td); tbody.append(tr);
+    const tr = el("tr"); const td = el("td", "No events yet.", "muted"); td.colSpan = 4; tr.append(td); tbody.append(tr);
   }
   for (const ev of data.events) {
-    const tr = el("tr");
-    const typeCls = /fail|lockout|error|overheat|underheat|offline|gave_up/.test(ev.type) ? "type-fail" : "";
-    tr.append(el("td", fmtTs(ev.ts)), el("td", ev.type, typeCls), el("td", ev.actor || ""), el("td", ev.ip || ""), el("td", ev.detail || "", "detail"));
-    tbody.append(tr);
+    const d = parseDetail(ev.detail);
+    const [title, desc] = describe(ev, d);
+    const main = el("tr", null, "ev-main");
+    const titleCls = "ev-title" + (/fail|lockout|error|overheat|underheat|offline|gave_up/.test(ev.type) ? " type-fail" : "");
+    main.append(el("td", fmtTs(ev.ts), "when"), el("td", title, titleCls), el("td", ev.actor || ""), el("td", ev.ip || ""));
+    tbody.append(main);
+    if (!desc && !ev.detail) { main.classList.add("solo"); continue; }
+
+    const row = el("tr", null, "ev-detail");
+    const td = el("td"); td.colSpan = 4;
+    if (desc) td.append(document.createTextNode(desc));
+    const btn = el("button", "Show raw data", "ev-raw");
+    const pre = el("pre", JSON.stringify({ type: ev.type, detail: d }, null, 2));
+    pre.hidden = true;
+    btn.addEventListener("click", () => { pre.hidden = !pre.hidden; btn.textContent = pre.hidden ? "Show raw data" : "Hide raw data"; });
+    td.append(btn, pre);
+    row.append(td);
+    tbody.append(row);
   }
 }
 
