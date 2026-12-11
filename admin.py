@@ -12,6 +12,7 @@ from lodgify import get_current_bookings, booking_key_codes
 
 router = APIRouter(prefix="/admin")
 PAGE = Path(__file__).parent / "static" / "admin.html"
+SW = Path(__file__).parent / "static" / "pwa" / "sw.js"
 
 
 class LoginBody(BaseModel):
@@ -54,6 +55,13 @@ class GuardBody(BaseModel):
 
 class PauseBody(BaseModel):
     hours: float = Field(gt=0, le=72)
+
+
+# Service worker for the installed app; Service-Worker-Allowed lets it control /admin (not just /admin/)
+@router.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    return FileResponse(SW, media_type="application/javascript",
+                        headers={"Service-Worker-Allowed": "/admin", "Cache-Control": "no-cache"})
 
 
 @router.get("", include_in_schema=False)

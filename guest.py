@@ -10,6 +10,7 @@ from lodgify import find_current_booking
 
 router = APIRouter(prefix="/guest")
 PAGE = Path(__file__).parent / "static" / "guest.html"
+SW = Path(__file__).parent / "static" / "pwa" / "sw.js"
 
 
 DOOR_CODE_MIN, DOOR_CODE_MAX = 4, 6
@@ -50,6 +51,13 @@ async def _run(request: Request, booking: dict, action: str, coro, detail: dict 
         raise HTTPException(status_code=502, detail="The spa controller didn't respond. Please try again in a minute.")
     events.log_event(f"guest_{action}", _actor(booking), auth.client_ip(request), detail)
     return {"status": "success", "action": action}
+
+
+# Service worker for the installed app; Service-Worker-Allowed lets it control /guest (not just /guest/)
+@router.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    return FileResponse(SW, media_type="application/javascript",
+                        headers={"Service-Worker-Allowed": "/guest", "Cache-Control": "no-cache"})
 
 
 @router.get("", include_in_schema=False)
